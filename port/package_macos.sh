@@ -7,7 +7,7 @@
 # theirs, the Vulkan loader and MoltenVK), the example shaders and a launcher. Signed ad hoc (no Developer ID): a
 # downloaded copy has to be allowed once in System Settings > Privacy & Security (see the README in the zip).
 # The unstripped binary + dSYM go to dist/symbols/macos-<arch>-<UUID>/ for crash reports.
-# usage: port/package_macos.sh [--no-build]
+# usage: port/package_macos.sh [--no-build]   env: SHAR_VERSION=0.4.0 for the app's version (default 0.<date>)
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 BREW=${SHAR_BREW:-/opt/homebrew}
@@ -213,7 +213,7 @@ cat > "$C/Info.plist" <<EOF
     <key>CFBundleExecutable</key><string>launch</string>
     <key>CFBundleIconFile</key><string>icon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.$DATE</string>
+    <key>CFBundleShortVersionString</key><string>${SHAR_VERSION:-0.$DATE}</string>
     <key>CFBundleVersion</key><string>$DATE</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>LSMinimumSystemVersion</key><string>$MINOS</string>

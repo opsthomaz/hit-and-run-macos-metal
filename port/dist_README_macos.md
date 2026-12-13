@@ -1,7 +1,8 @@
 # The Simpsons: Hit & Run for macOS (prerelease)
 
 A native Apple silicon build of *The Simpsons: Hit & Run* (2003), made from the Linux port. It is not an emulator and does not
-use Wine or Rosetta. It renders with Vulkan through MoltenVK (Metal); OpenGL 4.1 is the fallback.
+use Wine or Rosetta. It renders with Vulkan through MoltenVK by default; a native Metal renderer and OpenGL 4.1 are the
+other choices (Options > Graphics > Renderer).
 
 > **Bring your own game.** No game data is included. You need your own copy of the PC game: the folder that holds `art/`,
 > `scripts/` and the `.rcf` files.
@@ -28,7 +29,10 @@ folder itself is left untouched; settings and saves already in it are copied in 
 - To pick a different game folder, hold **Option** while starting the app.
 - Game options can be passed from Terminal: `open -a "Simpsons Hit & Run" --args console` (the developer console; toggle
   it with the ` key and type `help`).
-- Renderer, anti-aliasing, shaders and shadows: Options > Graphics. Shadows are Low only on the Mac (no ray tracing).
+- Renderer, anti-aliasing, shaders and shadows: Options > Graphics. The renderer changes at the next start.
+- Shadows High (ray traced cars and characters) needs the Metal renderer; on Vulkan it runs as Low. High with 4x
+  anti-aliasing holds 60 fps at 1080p on an M4; in borderless mode the game draws at the display's resolution, so
+  on a 4K display pick fullscreen at a lower resolution, or Low.
 
 ## Mods (experimental)
 
