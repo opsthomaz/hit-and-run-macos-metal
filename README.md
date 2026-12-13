@@ -35,8 +35,9 @@ MoltenVK in between. Everything else is upstream's.
 - **High shadows on Apple silicon:** ray traced with Metal's own ray tracing, which Vulkan through MoltenVK cannot
   offer (High runs as Low there). With anti-aliasing on, the rays are traced once a pixel in a pass of their own, so
   multisampling stays on.
-- **Not in the releases:** the downloads below are upstream's and do not have the Metal renderer. Build this branch
-  yourself (see below; `brew install` the same dependencies).
+- **Download:** the Mac app with the Metal renderer is on this fork's
+  [Releases](https://github.com/opsthomaz/hit-and-run-macos-metal/releases) page. The downloads linked further down
+  are upstream's (Linux, and a Mac app without Metal).
 
 Measured on a MacBook Air M4, GPU time per frame, driving around in levels 1, 4 and 7:
 
