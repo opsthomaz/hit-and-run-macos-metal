@@ -123,6 +123,22 @@ static void Normalise(float* v)
     }
 }
 
+#ifdef __APPLE__
+// The game calls these names whichever renderer runs. With the Metal renderer they go to its sun (mtl/mtlsun.hpp);
+// what the game sets is passed on always, so a setting made before the renderer starts is known to both.
+bool pmtlActive();
+bool pmtlSunOn();
+bool pmtlSunRaysOn();
+void pmtlSunToggle();
+void pmtlSunSetQuality(int quality);
+int pmtlSunQuality();
+void pmtlSunSetSuppressed(bool suppressed);
+void pmtlSunSetLevel(int level);
+void pmtlSunSetSkyDirection(const float* direction);
+void pmtlSetViewMatrix(const float* cameraToWorld);
+float pmtlSunCover(const float* p);
+#endif
+
 bool pvkSunWanted()
 {
     if(s_wanted < 0)
@@ -193,6 +209,9 @@ bool pvkSunWanted()
 
 void pvkSunSetLevel(int level)
 {
+#ifdef __APPLE__
+    pmtlSunSetLevel(level);
+#endif
     if(level != s_level)
         s_version++;        // the tints
     s_level = level;
@@ -200,6 +219,9 @@ void pvkSunSetLevel(int level)
 
 void pvkSunSetSkyDirection(const float* direction)
 {
+#ifdef __APPLE__
+    pmtlSunSetSkyDirection(direction);
+#endif
     s_sky = direction && direction[1] > 0.0f;
     if(!s_sky)
         return;
@@ -251,16 +273,27 @@ static int Mode()
 
 bool pvkSunOn()
 {
+#ifdef __APPLE__
+    if(pmtlActive())
+        return pmtlSunOn();
+#endif
     return Mode() > 0;
 }
 
 bool pvkSunRaysOn()
 {
+#ifdef __APPLE__
+    if(pmtlActive())
+        return pmtlSunRaysOn();
+#endif
     return Mode() == 2;
 }
 
 void pvkSunSetQuality(int quality)
 {
+#ifdef __APPLE__
+    pmtlSunSetQuality(quality);
+#endif
     quality = quality < 0 ? 0 : quality > 2 ? 2 : quality;
     if(quality != s_quality)
         s_version++;
@@ -269,6 +302,9 @@ void pvkSunSetQuality(int quality)
 
 void pvkSunSetSuppressed(bool suppressed)
 {
+#ifdef __APPLE__
+    pmtlSunSetSuppressed(suppressed);
+#endif
     if(suppressed == s_suppressed)
         return;
     s_version++;
@@ -279,11 +315,22 @@ void pvkSunSetSuppressed(bool suppressed)
 
 int pvkSunQuality()
 {
+#ifdef __APPLE__
+    if(pmtlActive())
+        return pmtlSunQuality();
+#endif
     return s_quality;
 }
 
 void pvkSunToggle()
 {
+#ifdef __APPLE__
+    if(pmtlActive())
+    {
+        pmtlSunToggle();
+        return;
+    }
+#endif
     if(!pvkSunReady())
         return;
     // off, low, high (without ray queries: off, low)
@@ -308,6 +355,9 @@ bool pvkSunInView(const float* projection)
 
 void pvkSetViewMatrix(const float* cameraToWorld)
 {
+#ifdef __APPLE__
+    pmtlSetViewMatrix(cameraToWorld);
+#endif
     if(s_projectionSource)
     {
         memcpy(s_viewProjection, s_projectionSource, sizeof(s_viewProjection));
@@ -2665,6 +2715,10 @@ static void CoverRead(unsigned f)
 
 float pvkSunCover(const float* p)
 {
+#ifdef __APPLE__
+    if(pmtlActive())
+        return pmtlSunCover(p);
+#endif
     if(!SkyOn())
         return 0.0f;
     if(s_coverAskCount < kCoverAsks)

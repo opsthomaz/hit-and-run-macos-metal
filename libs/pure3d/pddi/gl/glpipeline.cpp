@@ -475,11 +475,17 @@ void pglPipeline::UploadUniforms(Program& p)
 static bool s_recaptureScreen = false;     // pglRecaptureScreen
 
 void pvkRecaptureScreen();     // vk/vkpipeline.cpp
+#ifdef __APPLE__
+void pmtlRecaptureScreen();    // mtl/mtlpipeline.mm
+#endif
 
 void pglRecaptureScreen()
 {
     s_recaptureScreen = true;
     pvkRecaptureScreen();
+#ifdef __APPLE__
+    pmtlRecaptureScreen();
+#endif
 }
 
 void pglPipeline::CaptureScreen()

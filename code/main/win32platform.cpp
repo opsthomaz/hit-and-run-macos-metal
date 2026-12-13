@@ -1220,9 +1220,10 @@ void Win32Platform::LoadConfig( ConfigString& config )
         }
         else if( _stricmp( property, "renderer" ) == 0 )
         {
-            // Linux port: opengl or vulkan; read before the window exists (linuxplatform_sdl.cpp WantVulkan), this is
-            // the setting the options menu shows and saves
-            mRenderer = _stricmp( value, "vulkan" ) == 0 ? RENDERER_VULKAN : RENDERER_OPENGL;
+            // Linux port: opengl, vulkan or (macOS) metal; read before the window exists (linuxplatform_sdl.cpp
+            // WantedRenderer), this is the setting the options menu shows and saves
+            mRenderer = _stricmp( value, "vulkan" ) == 0 ? RENDERER_VULKAN :
+                        _stricmp( value, "metal" ) == 0 ? RENDERER_METAL : RENDERER_OPENGL;
         }
         else if( _stricmp( property, "widehud" ) == 0 )
         {
@@ -1361,7 +1362,8 @@ void Win32Platform::SaveConfig( ConfigString& config )
     sprintf( anisotropy, "%d", mAnisotropy );
     config.WriteProperty( "anisotropy", anisotropy );
     config.WriteProperty( "shaders", !pglGetUserShaders() ? "no" : pglGetShaderPack()[ 0 ] ? pglGetShaderPack() : "yes" );
-    config.WriteProperty( "renderer", mRenderer == RENDERER_VULKAN ? "vulkan" : "opengl" );
+    config.WriteProperty( "renderer", mRenderer == RENDERER_VULKAN ? "vulkan" :
+                                      mRenderer == RENDERER_METAL ? "metal" : "opengl" );
     static const char* const SHADOWS[] = { "off", "low", "high" };
     config.WriteProperty( "shadows", SHADOWS[ pvkSunQuality() ] );
     config.WriteProperty( "widehud", GetWideHud() ? "yes" : "no" );

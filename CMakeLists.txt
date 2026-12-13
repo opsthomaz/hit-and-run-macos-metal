@@ -5,6 +5,10 @@ if(CMAKE_HOST_APPLE)
   set(CMAKE_OSX_ARCHITECTURES arm64 CACHE STRING "macOS architecture")
 endif()
 project(shar_linux C CXX)
+# macOS: the Metal renderer (libs/pure3d/pddi/mtl) is Objective-C++
+if(APPLE)
+  enable_language(OBJCXX)
+endif()
 # macOS: optimised by default
 if(APPLE AND NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Build type" FORCE)
@@ -37,6 +41,11 @@ endif()
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${SHAR_ARCH} -g -fno-strict-aliasing ${SHAR_WARN}")
 # gnu++98 + permissive: closest to what 2003-era MSVC accepted
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${SHAR_ARCH} -g -std=gnu++98 -fpermissive -fno-strict-aliasing ${SHAR_WARN}")
+# Objective-C++ (the Metal renderer): the same dialect, so its translation units see the pddi classes as the C++ ones do.
+# ARC, warnings off but one: a new Metal object assigned straight to an unretained field (pmtlKeep, mtlcore.hpp) is an error
+if(APPLE)
+  set(CMAKE_OBJCXX_FLAGS "${CMAKE_OBJCXX_FLAGS} ${SHAR_ARCH} -g -std=gnu++98 -fpermissive -fno-strict-aliasing -fobjc-arc -Wno-everything -Werror=arc-unsafe-retained-assign")
+endif()
 # __FILE__ (assert text) relative to the source root: no home directory in shipped binaries
 add_compile_options("-fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=")
 # static C++ runtime + no exported runtime symbols: the game's own operator new must not leak into
@@ -96,10 +105,14 @@ if(NOT APPLE)
 target_link_options(shar_glslang PRIVATE ${SHAR_ARCH} -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL -Wl,--version-script=${CMAKE_SOURCE_DIR}/port/third_party/glslang/shar_glslang.map)
 endif()
 target_link_libraries(shar_glslang PRIVATE pthread)
+# SPIRV-Cross (SPIR-V -> Metal Shading Language for the Metal renderer), in the same library for the same reason
+if(APPLE)
+target_sources(shar_glslang PRIVATE port/third_party/spirv-cross/spirv_cfg.cpp port/third_party/spirv-cross/spirv_cross.cpp port/third_party/spirv-cross/spirv_cross_parsed_ir.cpp port/third_party/spirv-cross/spirv_glsl.cpp port/third_party/spirv-cross/spirv_msl.cpp port/third_party/spirv-cross/spirv_parser.cpp port/third_party/spirv-cross/shar_msl.cpp)
+endif()
 add_compile_definitions(RAD_WIN32 RAD_LINUX LINUX RAD_PC PDDI_NO_ASM)
 # clang checks non-dependent names when a template is defined; the 2003 sources rely on MSVC parsing them later
 if(APPLE)
-  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fdelayed-template-parsing>)
+  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fdelayed-template-parsing> $<$<COMPILE_LANGUAGE:OBJCXX>:-fdelayed-template-parsing>)
 endif()
 # MSVC built-ins/CRT names -> GCC/POSIX, and a types-only windows.h (searched after the source dirs)
 add_compile_options("SHELL:-include ${CMAKE_SOURCE_DIR}/port/compat/msvc_compat.h")
@@ -730,6 +743,10 @@ add_library(pddigl STATIC
   libs/pure3d/pddi/vk/vkpost.cpp
   libs/pure3d/pddi/vk/vksun.cpp
 )
+# macOS: the Metal renderer (renderer=metal), in the same library and heap
+if(APPLE)
+target_sources(pddigl PRIVATE libs/pure3d/pddi/mtl/mtlcore.mm libs/pure3d/pddi/mtl/mtlpipeline.mm libs/pure3d/pddi/mtl/mtltex.mm libs/pure3d/pddi/mtl/mtlcon.mm libs/pure3d/pddi/mtl/mtlmat.mm libs/pure3d/pddi/mtl/mtldisplay.mm libs/pure3d/pddi/mtl/mtldev.mm libs/pure3d/pddi/mtl/mtlpost.mm libs/pure3d/pddi/mtl/mtlsun.mm)
+endif()
 target_include_directories(pddigl PRIVATE libs libs/radmath libs/pure3d libs/pure3d/lib/libpng libs/pure3d/lib/zlib port/third_party/glslang)
 if(SHAR_RAD_DEBUG)
   target_compile_definitions(pddigl PRIVATE RAD_DEBUG _DEBUG)
@@ -1197,7 +1214,7 @@ add_custom_command(TARGET pddigl POST_BUILD COMMAND objcopy --redefine-sym _Znw$
 endif()
 target_include_directories(shar_compat PRIVATE port/compat port/third_party/lua)
 if(APPLE)
-target_link_libraries(srr2 PRIVATE choreo libpng pddigl pure3d zlib radcontent radcore radmath radmovie radscript radsound scrooby sim poser radmusic shar_compat lua shar_glslang SDL2 "-framework OpenGL" openal avformat avcodec swscale swresample avutil)
+target_link_libraries(srr2 PRIVATE choreo libpng pddigl pure3d zlib radcontent radcore radmath radmovie radscript radsound scrooby sim poser radmusic shar_compat lua shar_glslang SDL2 "-framework OpenGL" "-framework Metal" "-framework QuartzCore" "-framework CoreGraphics" "-framework Foundation" openal avformat avcodec swscale swresample avutil)
 else()
 target_link_libraries(srr2 PRIVATE -Wl,--start-group choreo libpng pddigl pure3d zlib radcontent radcore radmath radmovie radscript radsound scrooby sim poser radmusic shar_compat lua -Wl,--end-group shar_glslang SDL2 GL openal avformat avcodec swscale swresample avutil pthread dl)
 endif()

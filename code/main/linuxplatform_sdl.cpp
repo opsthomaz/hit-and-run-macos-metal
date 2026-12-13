@@ -75,27 +75,42 @@ static void DisableHizOnIceLake()
 }
 
 bool pvkStart( SDL_Window* window );     // pddi/vk/vkcore.cpp
+#ifdef __APPLE__
+bool pmtlStart( SDL_Window* window );    // pddi/mtl/mtlcore.mm
+#endif
 
-// The renderer (Options > Graphics, simpsons.ini renderer=opengl|vulkan; SHAR_RENDERER overrides) decides the kind of
-// window, so simpsons.ini is looked at here, long before the config manager reads it. A change applies on the next
-// start.
-static bool WantVulkan()
+// "vulkan", "metal" (macOS only) or anything else for OpenGL; length: of the name, 0 = all of it
+static int RendererNamed( const char* name, size_t length )
+{
+    if( length ? strncasecmp( name, "vulkan", 6 ) == 0 : strcasecmp( name, "vulkan" ) == 0 )
+        return Win32Platform::RENDERER_VULKAN;
+#ifdef __APPLE__
+    if( length ? strncasecmp( name, "metal", 5 ) == 0 : strcasecmp( name, "metal" ) == 0 )
+        return Win32Platform::RENDERER_METAL;
+#endif
+    return Win32Platform::RENDERER_OPENGL;
+}
+
+// The renderer (Options > Graphics, simpsons.ini renderer=opengl|vulkan|metal; SHAR_RENDERER overrides) decides the
+// kind of window, so simpsons.ini is looked at here, long before the config manager reads it. A change applies on
+// the next start.
+static int WantedRenderer()
 {
     const char* e = getenv( "SHAR_RENDERER" );
     if( e )
-        return strcasecmp( e, "vulkan" ) == 0;
+        return RendererNamed( e, 0 );
     FILE* f = fopen( "simpsons.ini", "r" );
     if( f == NULL )
-        return true;        // Vulkan unless simpsons.ini says otherwise
-    bool vulkan = true;
+        return Win32Platform::RENDERER_VULKAN;      // Vulkan unless simpsons.ini says otherwise
+    int renderer = Win32Platform::RENDERER_VULKAN;
     char line[ 256 ];
     while( fgets( line, sizeof( line ), f ) )
     {
         if( strncasecmp( line, "renderer=", 9 ) == 0 )
-            vulkan = strncasecmp( line + 9, "vulkan", 6 ) == 0;
+            renderer = RendererNamed( line + 9, 6 );
     }
     fclose( f );
-    return vulkan;
+    return renderer;
 }
 
 // The language (simpsons.ini language=english|french|german|spanish) is needed by the sound system and the front end
@@ -128,6 +143,7 @@ static void ReadStartupLanguage()
 // Creates the game window. The GL context itself is created by the PDDI display (gldisplay.cpp) on this
 // window, so the GL attributes must be set here, before the window exists. For the Vulkan renderer the window is a
 // Vulkan one and Vulkan is started on it here (pvkStart); when it cannot draw, the window is made again for OpenGL.
+// Likewise a Metal window (macOS, pmtlStart), made again for Vulkan when Metal cannot draw.
 bool Win32Platform::InitializeWindow( HINSTANCE hInstance )
 {
     mhInstance = hInstance;
@@ -166,14 +182,26 @@ bool Win32Platform::InitializeWindow( HINSTANCE hInstance )
 
     fprintf( stderr, "SDL video driver: %s\n", SDL_GetCurrentVideoDriver( ) );
 
-    bool vulkan = WantVulkan( );
-    SDL_Window* window = CreateGameWindow( vulkan );
+    int renderer = WantedRenderer( );
+    SDL_Window* window = CreateGameWindow( renderer );
+#ifdef __APPLE__
+    if( renderer == RENDERER_METAL && ( window == NULL || !pmtlStart( window ) ) )
+    {
+        fprintf( stderr, "Metal renderer unavailable: using Vulkan\n" );
+        if( window != NULL )
+            SDL_DestroyWindow( window );
+        renderer = RENDERER_VULKAN;
+        window = CreateGameWindow( renderer );
+    }
+#endif
+    bool vulkan = renderer == RENDERER_VULKAN;
     if( window == NULL && vulkan )
     {
         // no Vulkan loader or driver: OpenGL, on the same video driver
         fprintf( stderr, "Vulkan renderer unavailable (%s): using OpenGL\n", SDL_GetError() );
         vulkan = false;
-        window = CreateGameWindow( false );
+        renderer = RENDERER_OPENGL;
+        window = CreateGameWindow( renderer );
     }
     if( window == NULL && strcmp( SDL_GetCurrentVideoDriver( ), "wayland" ) == 0 )
     {
@@ -184,14 +212,14 @@ bool Win32Platform::InitializeWindow( HINSTANCE hInstance )
         if( SDL_InitSubSystem( SDL_INIT_VIDEO ) == 0 )
         {
             fprintf( stderr, "SDL video driver: %s\n", SDL_GetCurrentVideoDriver( ) );
-            window = CreateGameWindow( vulkan );
+            window = CreateGameWindow( renderer );
         }
     }
     if( window != NULL && vulkan && !pvkStart( window ) )
     {
         fprintf( stderr, "Vulkan renderer unavailable: using OpenGL\n" );
         SDL_DestroyWindow( window );
-        window = CreateGameWindow( false );
+        window = CreateGameWindow( RENDERER_OPENGL );
     }
     if( window == NULL )
     {
@@ -210,7 +238,7 @@ bool Win32Platform::InitializeWindow( HINSTANCE hInstance )
 }
 
 // The GL attributes belong to the video subsystem: set them again after it is restarted
-SDL_Window* Win32Platform::CreateGameWindow( bool vulkan )
+SDL_Window* Win32Platform::CreateGameWindow( int renderer )
 {
     // Pure3D's GL renderer runs on an OpenGL 3.3 core context (pddi/gl/glpipeline.hpp). SHAR_GL_DEBUG=1 asks for a
     // debug context: the driver's errors and warnings are printed as they happen.
@@ -232,8 +260,12 @@ SDL_Window* Win32Platform::CreateGameWindow( bool vulkan )
     int x, y;
     TranslateResolution( StartingResolution, x, y );
 
-    Uint32 flags = ( vulkan ? SDL_WINDOW_VULKAN : SDL_WINDOW_OPENGL ) |
+    Uint32 flags = ( renderer == RENDERER_VULKAN ? SDL_WINDOW_VULKAN : SDL_WINDOW_OPENGL ) |
                    SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE;
+#ifdef __APPLE__
+    if( renderer == RENDERER_METAL )
+        flags = SDL_WINDOW_METAL | SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE;
+#endif
 #if !defined(__APPLE__)
     flags |= SDL_WINDOW_ALLOW_HIGHDPI;      // Wayland with display scaling: render at the screen's pixels
                                             // (the display follows SDL_GL_GetDrawableSize). On macOS Retina

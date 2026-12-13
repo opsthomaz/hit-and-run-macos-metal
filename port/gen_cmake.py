@@ -41,6 +41,10 @@ PDDI_GL = {
     "defines": ["RAD_RELEASE", "NDEBUG"],
 }
 PDDI_GL_DEBUG_DEFINES = ["RAD_DEBUG", "_DEBUG"]
+# macOS only: the Metal renderer (renderer=metal), Objective-C++, added to pddigl under if(APPLE)
+PDDI_MTL_SOURCES = [f"libs/pure3d/pddi/mtl/{n}.mm" for n in
+                    ("mtlcore", "mtlpipeline", "mtltex", "mtlcon", "mtlmat", "mtldisplay", "mtldev", "mtlpost",
+                     "mtlsun")]
 REPLACE = {"pddidx8": PDDI_GL}
 
 # Linux-only source changes per target: developer tooling that is not ported is left out (and stubbed)
@@ -87,6 +91,12 @@ GLSLANG_SOURCES = sorted(os.path.relpath(os.path.join(d, f), vcx.ROOT)
                          for sub in ("glslang", "SPIRV")
                          for d, _, files in os.walk(os.path.join(vcx.ROOT, GLSLANG_DIR, sub))
                          for f in files if f.endswith(".cpp")) + [f"{GLSLANG_DIR}/shar_glslang.cpp"]
+# macOS only: SPIR-V -> Metal Shading Language for the Metal renderer, built into shar_glslang (no C interface,
+# HLSL, C++ or reflection backends)
+SPIRV_CROSS_DIR = "port/third_party/spirv-cross"
+SPIRV_CROSS_SOURCES = [f"{SPIRV_CROSS_DIR}/{f}" for f in
+                       ("spirv_cfg.cpp", "spirv_cross.cpp", "spirv_cross_parsed_ir.cpp", "spirv_glsl.cpp",
+                        "spirv_msl.cpp", "spirv_parser.cpp", "shar_msl.cpp")]
 COMPAT_HEADER = "port/compat/msvc_compat.h"
 PLATFORM_DIRS = ("/win32/", "/dx8/")      # sources here need a Linux implementation; excluded for now
 
@@ -140,6 +150,10 @@ def main():
         "  set(CMAKE_OSX_ARCHITECTURES arm64 CACHE STRING \"macOS architecture\")",
         "endif()",
         "project(shar_linux C CXX)",
+        "# macOS: the Metal renderer (libs/pure3d/pddi/mtl) is Objective-C++",
+        "if(APPLE)",
+        "  enable_language(OBJCXX)",
+        "endif()",
         "# macOS: optimised by default",
         "if(APPLE AND NOT CMAKE_BUILD_TYPE)",
         "  set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING \"Build type\" FORCE)",
@@ -172,6 +186,11 @@ def main():
         "set(CMAKE_C_FLAGS \"${CMAKE_C_FLAGS} ${SHAR_ARCH} -g -fno-strict-aliasing ${SHAR_WARN}\")",
         "# gnu++98 + permissive: closest to what 2003-era MSVC accepted",
         "set(CMAKE_CXX_FLAGS \"${CMAKE_CXX_FLAGS} ${SHAR_ARCH} -g -std=gnu++98 -fpermissive -fno-strict-aliasing ${SHAR_WARN}\")",
+        "# Objective-C++ (the Metal renderer): the same dialect, so its translation units see the pddi classes as the C++ ones do.",
+        "# ARC, warnings off but one: a new Metal object assigned straight to an unretained field (pmtlKeep, mtlcore.hpp) is an error",
+        "if(APPLE)",
+        "  set(CMAKE_OBJCXX_FLAGS \"${CMAKE_OBJCXX_FLAGS} ${SHAR_ARCH} -g -std=gnu++98 -fpermissive -fno-strict-aliasing -fobjc-arc -Wno-everything -Werror=arc-unsafe-retained-assign\")",
+        "endif()",
         "# __FILE__ (assert text) relative to the source root: no home directory in shipped binaries",
         "add_compile_options(\"-fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=\")",
         "# static C++ runtime + no exported runtime symbols: the game's own operator new must not leak into",
@@ -232,10 +251,14 @@ def main():
         f"-Wl,--version-script=${{CMAKE_SOURCE_DIR}}/{GLSLANG_DIR}/shar_glslang.map)",
         "endif()",
         "target_link_libraries(shar_glslang PRIVATE pthread)",
+        "# SPIRV-Cross (SPIR-V -> Metal Shading Language for the Metal renderer), in the same library for the same reason",
+        "if(APPLE)",
+        f"target_sources(shar_glslang PRIVATE {' '.join(SPIRV_CROSS_SOURCES)})",
+        "endif()",
         f"add_compile_definitions({' '.join(PLATFORM_DEFINES)})",
         "# clang checks non-dependent names when a template is defined; the 2003 sources rely on MSVC parsing them later",
         "if(APPLE)",
-        "  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fdelayed-template-parsing>)",
+        "  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fdelayed-template-parsing> $<$<COMPILE_LANGUAGE:OBJCXX>:-fdelayed-template-parsing>)",
         "endif()",
         "# MSVC built-ins/CRT names -> GCC/POSIX, and a types-only windows.h (searched after the source dirs)",
         f"add_compile_options(\"SHELL:-include ${{CMAKE_SOURCE_DIR}}/{COMPAT_HEADER}\")",
@@ -271,6 +294,11 @@ def main():
         incs, defs = target_flags(p)
         incs = LINUX_INCLUDES.get(name, []) + incs
         dbg = debug_defs.get(p["name"], defs)
+        if name == "pddigl":
+            out.append("# macOS: the Metal renderer (renderer=metal), in the same library and heap")
+            out.append("if(APPLE)")
+            out.append(f"target_sources(pddigl PRIVATE {' '.join(PDDI_MTL_SOURCES)})")
+            out.append("endif()")
         out.append(f"target_include_directories({name} PRIVATE {' '.join(incs)})")
         if defs != dbg:   # original project configurations: Release (RAD_RELEASE) or Debug (RAD_DEBUG, asserts, logs)
             out.append(f"if(SHAR_RAD_DEBUG)")
@@ -306,7 +334,8 @@ def main():
     # ...); MSVC resolves that automatically, GNU ld needs them in a group
     out.append("if(APPLE)")   # ld64 searches static libraries repeatedly, so no group
     out.append(f"target_link_libraries(srr2 PRIVATE {' '.join(l for l in libs)} shar_compat lua "
-               f"shar_glslang SDL2 \"-framework OpenGL\" openal avformat avcodec swscale swresample avutil)")
+               f"shar_glslang SDL2 \"-framework OpenGL\" \"-framework Metal\" \"-framework QuartzCore\" "
+               f"\"-framework CoreGraphics\" \"-framework Foundation\" openal avformat avcodec swscale swresample avutil)")
     out.append("else()")
     out.append(f"target_link_libraries(srr2 PRIVATE -Wl,--start-group {' '.join(l for l in libs)} shar_compat lua "
                f"-Wl,--end-group shar_glslang SDL2 GL openal avformat avcodec swscale swresample avutil pthread dl)")

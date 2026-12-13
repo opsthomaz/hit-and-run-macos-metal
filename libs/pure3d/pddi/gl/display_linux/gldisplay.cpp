@@ -22,6 +22,13 @@ bool pvkActive();
 void pvkPostProcessScene();
 void pvkSetAntialiasing(int samples);
 void pvkSetTextureFiltering(bool mipmaps, float anisotropy);
+#ifdef __APPLE__
+// the Metal renderer's (mtl/mtlcore.mm, mtl/mtldisplay.mm)
+bool pmtlActive();
+void pmtlPostProcessScene();
+void pmtlSetAntialiasing(int samples);
+void pmtlSetTextureFiltering(bool mipmaps, float anisotropy);
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -623,6 +630,10 @@ void pglPostProcessScene()
 {
     if( pvkActive( ) )
         pvkPostProcessScene( );        // the Vulkan renderer (vk/vkdisplay.cpp)
+#ifdef __APPLE__
+    else if( pmtlActive( ) )
+        pmtlPostProcessScene( );       // the Metal renderer (mtl/mtldisplay.mm)
+#endif
     else if( s_display )
         s_display->PostProcess( PGL_POST_SCENE );
 }
@@ -656,6 +667,9 @@ void pglSetTextureFiltering( int mipmaps, int anisotropy )
     if( s_display )
         s_display->GetPipeline( )->SetTextureFiltering( g_pglMipmaps, g_pglAnisotropy );
     pvkSetTextureFiltering( g_pglMipmaps, g_pglAnisotropy );
+#ifdef __APPLE__
+    pmtlSetTextureFiltering( g_pglMipmaps, g_pglAnisotropy );
+#endif
 }
 
 // for the game's settings (Win32Platform::LoadConfig: simpsons.ini antialiasing=)
@@ -682,6 +696,9 @@ void pglSetAntialiasing( int samples )
     if( s_display )
         s_display->SetAntialiasing( samples );
     pvkSetAntialiasing( samples );
+#ifdef __APPLE__
+    pmtlSetAntialiasing( samples );
+#endif
 }
 
 void pglDisplay::SetAntialiasing( int samples )

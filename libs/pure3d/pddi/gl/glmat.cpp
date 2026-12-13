@@ -596,11 +596,19 @@ void pglMat::SetMaterialName(const char* name, const char* file)
 // for p3d's shader loader (tShaderLoader): the material's name and the art file it is in
 void pvkSetMaterialName(pddiShader* shader, const char* name, const char* file);     // vk/vkmat.cpp
 bool pvkActive();
+#ifdef __APPLE__
+void pmtlSetMaterialName(pddiShader* shader, const char* name, const char* file);    // mtl/mtlmat.mm
+bool pmtlActive();
+#endif
 
 void pglSetMaterialName(pddiShader* shader, const char* name, const char* file)
 {
     if(pvkActive())
         pvkSetMaterialName(shader, name, file);
+#ifdef __APPLE__
+    else if(pmtlActive())
+        pmtlSetMaterialName(shader, name, file);
+#endif
     else if(shader)
         ((pglMat*)shader)->SetMaterialName(name, file);
 }

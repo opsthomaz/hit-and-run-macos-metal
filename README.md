@@ -21,6 +21,36 @@ optional post-processing shaders.
 | Bink video | FFmpeg |
 | 640x480 to 1600x1200, 4:3 | Any resolution, any aspect ratio, resizable window |
 
+## This fork: a native Metal renderer for macOS
+
+This is a fork of [zeropaulsy/hit-and-run-linux](https://github.com/zeropaulsy/hit-and-run-linux). It adds a third
+renderer next to Vulkan and OpenGL: Metal, written directly against Apple's API (`libs/pure3d/pddi/mtl/`), with no
+MoltenVK in between. Everything else is upstream's.
+
+- **Turn it on:** Options > Graphics > Renderer > Metal, or `renderer=metal` in `simpsons.ini`, or
+  `SHAR_RENDERER=metal` for one run. Vulkan stays the default; OpenGL and Vulkan are unchanged.
+- **Same picture as Vulkan:** the game's shaders are the same GLSL, compiled to SPIR-V as before and then to Metal
+  Shading Language with SPIRV-Cross. Shader packs, post-processing, anti-aliasing and mods' GLSL shaders work as on
+  Vulkan.
+- **High shadows on Apple silicon:** ray traced with Metal's own ray tracing, which Vulkan through MoltenVK cannot
+  offer (High runs as Low there). With anti-aliasing on, the rays are traced once a pixel in a pass of their own, so
+  multisampling stays on.
+- **Not in the releases:** the downloads below are upstream's and do not have the Metal renderer. Build this branch
+  yourself (see below; `brew install` the same dependencies).
+
+Measured on a MacBook Air M4, GPU time per frame, driving around in levels 1, 4 and 7:
+
+| Setting | 1600x1000 |
+|---|---|
+| Shadows Low, 4x anti-aliasing | about 4 ms |
+| Shadows High (ray traced), 4x anti-aliasing | 8-14 ms |
+
+4K with High and 4x is too much for an M4 (about 20 fps); 1080p holds 60.
+
+Known limits: tested on one machine (Apple silicon, macOS 27) and not on Intel Macs; mods and SPIR-V shader packs
+are barely tested; with High and anti-aliasing a pixel takes one shadow value, and refracting materials copy the
+screen before the sun is added. Developer notes are in [port/notes/metal.md](port/notes/metal.md).
+
 ## Running
 
 [![Latest release](https://img.shields.io/github/v/release/zeropaulsy/hit-and-run-linux?label=latest%20release)](https://github.com/zeropaulsy/hit-and-run-linux/releases/latest)
@@ -31,7 +61,8 @@ are on the [Releases](https://github.com/zeropaulsy/hit-and-run-linux/releases) 
 
 - **Linux:** x86-64, Ubuntu 24.04 / Linux Mint 22 or newer (glibc 2.38+), a Vulkan 1.3 driver (NVIDIA, or Mesa for
   AMD / Intel) or OpenGL 3.3. High shadows need ray tracing (`VK_KHR_ray_query`).
-- **macOS:** Apple silicon on macOS 26 Tahoe or newer; Vulkan through MoltenVK, or OpenGL 4.1.
+- **macOS:** Apple silicon on macOS 26 Tahoe or newer; Vulkan through MoltenVK, native Metal (`renderer=metal`),
+  or OpenGL 4.1.
 
 To build it yourself, install the dependencies, then let `play.sh` build and start the game:
 ```bash
@@ -58,15 +89,16 @@ Options > Graphics (front end or pause menu) holds the port's own settings, save
 
 | Setting | Values | ini key |
 |---|---|---|
-| Renderer | Vulkan (default), OpenGL; applies at the next start | `renderer=vulkan\|opengl` |
+| Renderer | Vulkan (default), OpenGL, Metal (macOS only); applies at the next start | `renderer=vulkan\|opengl\|metal` |
 | Anti-aliasing | Off, 2x, 4x (default), 8x | `antialiasing=` |
 | Shaders | Off, or a pack from `shaders/`: `vanilla-pack`, `soft-pack`, `toon-pack` or [your own](shaders/README.md) | `shaders=` |
-| Shadows | Off, Low (default), High; Vulkan only. **F9** cycles them in game | `shadows=off\|low\|high` |
+| Shadows | Off, Low (default), High; Vulkan and Metal. **F9** cycles them in game | `shadows=off\|low\|high` |
 | Wide HUD | Off (default), On: HUD at the window edges on wide and tall windows | `widehud=yes` |
 
 Sun shadows follow the sun or moon painted in each level's sky. **Low** bakes the world's shadow into a map on any
-Vulkan GPU, and cars and characters keep blob shadows. **High** ray traces cars and characters too, and takes the sun
-off covered places such as tunnels. OpenGL draws the original blob shadows. On macOS, High runs as Low.
+Vulkan or Metal GPU, and cars and characters keep blob shadows. **High** ray traces cars and characters too, and takes
+the sun off covered places such as tunnels. OpenGL draws the original blob shadows. On macOS, High runs as Low on
+Vulkan; the Metal renderer ray traces it on Apple silicon.
 
 **Language:** `language=english` (default), `french`, `german` or `spanish` in `simpsons.ini` sets the text, loading
 screens, speech and localized movies. Speech needs that language's voice file in your game folder (`dialogf.rcf`,

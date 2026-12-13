@@ -47,7 +47,7 @@ static const int NUM_ANTIALIASING_VALUES = sizeof( ANTIALIASING_SAMPLES ) / size
 static const char* SHADER_VALUES[] = { "Off" };      // and the packs: BuildShaderPackList
 static const char* SHADOW_VALUES[] = { "Off", "Low", "High" };     // Win32Platform::SetShadows
 
-static const char* RENDERER_VALUES[ Win32Platform::NUM_RENDERERS ] = { "OpenGL", "Vulkan" };
+static const char* RENDERER_VALUES[] = { "OpenGL", "Vulkan", "Metal" };  // Win32Platform::Renderer (Metal: macOS)
 
 //===========================================================================
 // AddGraphicsMenuItem
@@ -302,7 +302,10 @@ void CGuiScreenGraphics::HandleMessage
                     case MENU_ITEM_RENDERER:
                     {
                         // read at start-up
-                        plat->SetRenderer( value == 1 ? Win32Platform::RENDERER_VULKAN : Win32Platform::RENDERER_OPENGL );
+                        if( value >= 0 && value < Win32Platform::NUM_RENDERERS )
+                        {
+                            plat->SetRenderer( static_cast< Win32Platform::Renderer >( value ) );
+                        }
                         break;
                     }
                     case MENU_ITEM_ANTIALIASING:
@@ -371,7 +374,8 @@ void CGuiScreenGraphics::InitIntro()
             aa = k;
         }
     }
-    m_pMenu->SetSelectionValue( MENU_ITEM_RENDERER, plat->GetRenderer() == Win32Platform::RENDERER_VULKAN ? 1 : 0 );
+    int renderer = static_cast< int >( plat->GetRenderer() );
+    m_pMenu->SetSelectionValue( MENU_ITEM_RENDERER, renderer < Win32Platform::NUM_RENDERERS ? renderer : 0 );
     m_pMenu->SetSelectionValue( MENU_ITEM_ANTIALIASING, aa );
     this->BuildShaderPackList();
     int shaders = 0;

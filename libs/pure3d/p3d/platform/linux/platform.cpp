@@ -18,6 +18,9 @@
 #include <SDL2/SDL.h>
 
 int pddiCreateVulkan(int versionMajor, int versionMinor, pddiDevice** device);     // pddi/vk/vkdev.cpp
+#ifdef __APPLE__
+int pddiCreateMetal(int versionMajor, int versionMinor, pddiDevice** device);      // pddi/mtl/mtldev.mm
+#endif
 
 tContextInitData::tContextInitData()
 {
@@ -78,9 +81,17 @@ tContext* tPlatform::CreateContext(tContextInitData* d)
 
     p3d::UsePermanentMem( true );
 
-    // static PDDIs: Vulkan when the platform layer made a Vulkan window and started Vulkan on it, else OpenGL
+    // static PDDIs: Vulkan when the platform layer made a Vulkan window and started Vulkan on it, Metal likewise
+    // (macOS), else OpenGL
     bool vulkan = (SDL_GetWindowFlags((SDL_Window*)d->hwnd) & SDL_WINDOW_VULKAN) != 0;
+    bool metal = false;
+#ifdef __APPLE__
+    metal = (SDL_GetWindowFlags((SDL_Window*)d->hwnd) & SDL_WINDOW_METAL) != 0;
+#endif
     int success = vulkan ? pddiCreateVulkan(PDDI_VERSION_MAJOR, PDDI_VERSION_MINOR, &device)
+#ifdef __APPLE__
+                : metal ? pddiCreateMetal(PDDI_VERSION_MAJOR, PDDI_VERSION_MINOR, &device)
+#endif
                          : pddiCreate(PDDI_VERSION_MAJOR, PDDI_VERSION_MINOR, &device);
     if(success != PDDI_OK)
     {
@@ -104,6 +115,8 @@ tContext* tPlatform::CreateContext(tContextInitData* d)
         // Seen when the GPU's video memory was nearly full. Stop with a message instead.
         const char* msg = vulkan ? "The Simpsons: Hit & Run could not start its Vulkan renderer.\n\n"
                                    "Set renderer=opengl in simpsons.ini to use OpenGL." :
+                          metal ?  "The Simpsons: Hit & Run could not start its Metal renderer.\n\n"
+                                   "Set renderer=vulkan in simpsons.ini to use Vulkan." :
                           "The Simpsons: Hit & Run could not create its OpenGL context.\n\n"
                           "The graphics card may be out of video memory: close other programs using the GPU, "
                           "log out and back in, or lower the resolution in simpsons.ini.";

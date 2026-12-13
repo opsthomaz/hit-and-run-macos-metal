@@ -80,7 +80,7 @@ public:
     // before anything else is done.
     static bool InitializeWindow( HINSTANCE hInstance );
 #ifdef RAD_LINUX
-    static struct SDL_Window* CreateGameWindow( bool vulkan );
+    static struct SDL_Window* CreateGameWindow( int renderer );   // RENDERER_*
 #endif
     static void InitializeFoundation();
     static void InitializeMemory();
@@ -183,14 +183,20 @@ public:
 
     // Graphics settings (CGuiScreenGraphics; simpsons.ini antialiasing=, shaders=, renderer=, shadows=). Anti-aliasing,
     // the shader pack (a folder in shaders/) and shadows change at once; the renderer is read at start-up. Shadows: the sun's
-    // (Vulkan only; pddi/vk/vksun.hpp), 0 off (default), 1 low (shadow map, any GPU), 2 high (ray traced; low
+    // (Vulkan and Metal; pddi/vk/vksun.hpp), 0 off (default), 1 low (shadow map, any GPU), 2 high (ray traced; low
     // without ray queries).
     enum Renderer
     {
         RENDERER_OPENGL,
         RENDERER_VULKAN,        // the next start (the window is made for one); OpenGL if Vulkan cannot draw
+        RENDERER_METAL,         // macOS (renderer=metal); Vulkan if Metal cannot draw
 
+        // those in the options menu, in this order
+#ifdef __APPLE__
         NUM_RENDERERS
+#else
+        NUM_RENDERERS = RENDERER_METAL
+#endif
     };
     void SetAntialiasing( int samples );
     int GetAntialiasing() const { return mAntialiasing; }
@@ -234,7 +240,7 @@ private:
     int mAntialiasing;      // MSAA samples (simpsons.ini antialiasing=, 0 = off)
     bool mMipmaps;          // texture filtering (simpsons.ini mipmaps=yes/no, anisotropy=)
     int mAnisotropy;
-    Renderer mRenderer;     // simpsons.ini renderer=opengl/vulkan
+    Renderer mRenderer;     // simpsons.ini renderer=opengl/vulkan/metal
 #endif
     int mScreenWidth;
     int mScreenHeight;
