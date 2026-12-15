@@ -186,18 +186,37 @@ exec "$HERE/Simpsons" "${ARGS[@]}" > "$RUN/logs/last-session.log" 2>&1
 EOF
 chmod +x "$C/Resources/launch.sh"
 
-# Icon: the AppImage's (package.sh on dev), inside the macOS icon grid (824 of 1024, centred), rendered by Quick Look
-cat > "$WORK/icon.svg" <<'EOF'
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><g transform="translate(100 100) scale(3.21875)">
-<rect width="256" height="256" rx="40" fill="#ffd90f"/>
-<circle cx="128" cy="128" r="88" fill="#f48fb1"/><circle cx="128" cy="128" r="34" fill="#ffd90f"/>
-</g></svg>
-EOF
+# Icon: port/third_party/icon/icon.svg (by FranjeGueje, see its README), inside the macOS icon grid (824 of 1024,
+# centred), rendered by Quick Look. Quick Look fills the page white, so the tile's rounded corners are cut again.
+{ echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><g transform="translate(100 100) scale(1.609375)">'
+  cat "$ROOT/port/third_party/icon/icon.svg"; echo '</g></svg>'; } > "$WORK/icon.svg"
 qlmanage -t -s 1024 -o "$WORK" "$WORK/icon.svg" 2>&1 | grep -q "produced one thumbnail" \
     || { echo "Quick Look did not render the icon" >&2; exit 1; }
+cat > "$WORK/clip.m" <<'EOF'
+#import <AppKit/AppKit.h>
+int main(int argc, char** argv)
+{
+    @autoreleasepool
+    {
+        NSBitmapImageRep* in = [NSBitmapImageRep imageRepWithData:[NSData dataWithContentsOfFile:@(argv[1])]];
+        NSBitmapImageRep* out = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:1024 pixelsHigh:1024
+            bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace
+            bytesPerRow:0 bitsPerPixel:0];
+        if (!in || !out) return 1;
+        [NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithBitmapImageRep:out]];
+        // The tile: 512 wide with a corner radius of 104, at the scale above
+        [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(100, 100, 824, 824) xRadius:167.375 yRadius:167.375] addClip];
+        [in drawInRect:NSMakeRect(0, 0, 1024, 1024)];
+        [[NSGraphicsContext currentContext] flushGraphics];
+        return [[out representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:@(argv[2]) atomically:YES] ? 0 : 1;
+    }
+}
+EOF
+cc -O2 -fobjc-arc -framework AppKit -o "$WORK/clip" "$WORK/clip.m"
+"$WORK/clip" "$WORK/icon.svg.png" "$WORK/icon.png" || { echo "could not cut the icon's corners" >&2; exit 1; }
 for s in 16 32 128 256 512; do
-    sips -z $s $s "$WORK/icon.svg.png" --out "$WORK/icon.iconset/icon_${s}x${s}.png" > /dev/null
-    sips -z $((s * 2)) $((s * 2)) "$WORK/icon.svg.png" --out "$WORK/icon.iconset/icon_${s}x${s}@2x.png" > /dev/null
+    sips -z $s $s "$WORK/icon.png" --out "$WORK/icon.iconset/icon_${s}x${s}.png" > /dev/null
+    sips -z $((s * 2)) $((s * 2)) "$WORK/icon.png" --out "$WORK/icon.iconset/icon_${s}x${s}@2x.png" > /dev/null
 done
 iconutil -c icns "$WORK/icon.iconset" -o "$C/Resources/icon.icns"
 

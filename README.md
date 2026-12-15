@@ -136,6 +136,8 @@ Vulkan is tested on NVIDIA, AMD (Mesa RADV) and Mesa's lavapipe; Intel hardware 
   hacks their launcher defined. [Support them on Ko-fi](https://ko-fi.com/donutteam).
 - [The Mod Bakery](https://modbakery.donutteam.com/), and the modders who publish there, for hosting and keeping
   the game's mods available over the years.
+- [FranjeGueje](https://github.com/FranjeGueje), for the macOS app's icon
+  ([upstream issue #15](https://github.com/zeropaulsy/hit-and-run-linux/issues/15)).
 
 ## License
 
